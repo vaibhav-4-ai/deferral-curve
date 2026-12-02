@@ -17,5 +17,3 @@ jobs:
       - run: pytest
       - run: python -m dc eval
       - run: python -m dc calibrate
-      - name: Experiment - does code-mixing (CMI) help the hand-off decision?
-        run: python -m dc cmi-experiment

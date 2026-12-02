@@ -111,30 +111,14 @@ FastAPI in one Docker image on Render's free plan (512 MB RAM, 0.1 CPU), set up 
 Each visitor gets 30 questions per day and the whole site 400, checked before any model call. Questions are not
 stored.
 
-### A second model in the same box: `/codemix`
-
-**[/codemix](https://deferral-curve.onrender.com/codemix)** serves the Hinglish intent + slot model from my
-sister project [codemix-nlu](https://github.com/vaibhav-4-ai/codemix-nlu): hing-mbert fine-tuned on Devanagari +
-romanized + English, exported to int8 ONNX (178 MB), shown next to a Devanagari-only TF-IDF model so visitors see
-the difference. It shares this container because Render's free hours cover one always-on service, and a quantized
-CPU model doesn't need its own box. It uses onnxruntime + tokenizers only (no PyTorch); the files are downloaded
-once at image build time (`python -m dc fetch-codemix`). Its own p50/p95 are on `/stats`.
-
-**Does code-mixing help the hand-off decision?** `python -m dc cmi-experiment` (in CI) adds the question's
-code-mixing index (CMI, from codemix-nlu) as a 7th calibrator signal and measures it the same way as the main
-curve (5-fold held-out, 3 seeds). **Result: no.** The bot isn't worse on mixed questions (answers right: no
-mixing 70% of 23, light 59% of 46, medium 59% of 54, heavy 68% of 47), and adding CMI raised auto-resolved
-coverage within the budget in 0 of 3 seeds. So the live policy keeps its 6 signals.
-
 ### Resource budget: 512 MB, 0.1 CPU
 
 Measured on the live site (Render free plan, 10 live questions, 2026-11-11):
 
 | | Measured | Budget |
 |---|---|---|
-| Peak memory | **148 MB** (442 MB with the `/codemix` model loaded, 2026-11-20) | 512 MB |
+| Peak memory | **148 MB** | 512 MB |
 | Response time p50 / p95 | **862 ms / 1,521 ms** | — |
-| `/codemix` p50 / p95 (12 requests, 2026-11-20) | **104 ms / 147 ms** | — |
 
 10 questions is a small sample, so treat the p95 as indicative. Most of the time goes to the two model calls
 (draft and verify), which run on Groq, not on the 0.1 CPU.
@@ -150,10 +134,10 @@ What made it fit, and what was left out:
 
 ### Incidents
 
-- **[POSTMORTEM-01](POSTMORTEM-01.md) (2026-11-20):** the live `/codemix` model answered "calendar_query" to
-  everything for about 10 hours, while every CI check passed. The cause was the server's CPU, which has no VNNI
-  instructions. The fix was unsigned 8-bit weights, plus a daily check that asks the live site real questions
-  ([`live-check.yml`](.github/workflows/live-check.yml)).
+- **[POSTMORTEM-01](POSTMORTEM-01.md) (2026-11-20):** a second model this server hosted for a while (`/codemix`,
+  an int8 Hinglish model) answered "calendar_query" to everything for about 10 hours, while every CI check passed.
+  The cause was the server's CPU, which has no VNNI instructions. The fix was unsigned 8-bit weights, plus a daily
+  check on the live site. The `/codemix` page was removed on 2026-12-02, so the support bot runs alone again.
 
 ## Reproduce
 

@@ -1,5 +1,8 @@
 # Postmortem 01: the live Hinglish model answered "calendar_query" to everything
 
+> **Update 2026-12-02:** the `/codemix` page, its model and the daily live check were removed from this server.
+> The links below to them no longer work; the incident and its lesson stand.
+
 **Date:** 2026-11-20 (times IST) · **Service:** [`/codemix`](https://deferral-curve.onrender.com/codemix) on
 Render's free plan · **Impact:** about 10 hours of wrong answers on `/codemix`. The support bot on `/` was not
 affected (it doesn't use this model). No data was lost and nothing user-facing needed cleaning up.
