@@ -1,8 +1,6 @@
 .git
 .github
-.venv
 __pycache__
-*.pyc
-.pytest_cache
-.ruff_cache
-tests
+deferral.ipynb
+risk_coverage.png
+test_bot.py

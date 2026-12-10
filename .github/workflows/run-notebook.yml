@@ -1,0 +1,45 @@
+name: Run the notebook
+
+# Runs every cell of deferral.ipynb with the GROQ_API_KEY repository secret, then saves the notebook (with its
+# outputs), Groq's replies and the plot. Groq's free daily quota can't answer all 600 questions with both models
+# in one day, so it runs by itself once a day, each run continuing from the saved replies. The last cell writes
+# policy.json; once that exists, the daily run does nothing. "Run workflow" in the Actions tab always runs it.
+on:
+  schedule:
+    - cron: "30 1 * * *"  # every day at 01:30 UTC (7 am in India)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - id: check
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ] && [ -f policy.json ]; then
+            echo "done=true" >> "$GITHUB_OUTPUT"
+            echo "The notebook has already finished; nothing to do."
+          fi
+      - if: steps.check.outputs.done != 'true'
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - if: steps.check.outputs.done != 'true'
+        run: pip install -r requirements.txt pandas matplotlib nbconvert ipykernel
+      - if: steps.check.outputs.done != 'true'
+        run: >
+          jupyter nbconvert --to notebook --execute --inplace
+          --ExecutePreprocessor.timeout=-1 --ExecutePreprocessor.record_timing=False deferral.ipynb
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      # Runs even if the notebook stopped at Groq's daily limit, so the replies so far are kept.
+      - if: always() && steps.check.outputs.done != 'true'
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A
+          git commit -m "Run the notebook" || echo "nothing to commit"
+          git push

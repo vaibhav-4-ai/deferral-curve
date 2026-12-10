@@ -1,186 +1,107 @@
 # deferral-curve
 
-**A support bot that knows when to hand off to a human, and the measured cost of that decision.**
+**When should a support bot answer on its own, and when should it hand the customer to a human?**
 
-On 170 held-out support questions (English and Hinglish), a **guessed confidence threshold** let the bot answer
-41% of questions on its own, but **23% of those answers were wrong**, more than twice a 10% error budget.
-Replacing the guess with a **calibrated hand-off rule**, fitted on held-out data, gives a choice of two operating
-points:
+A support bot for QuickKart, a fictional Indian online store, answers in English or Hinglish from 60 help pages.
+Some of its answers are wrong. This project measures how often, and replaces the usual shortcut ("answer if the
+checker says yes") with a **calibrated** rule: answer only when the chance of being right is high enough to keep
+wrong answers under **10%**.
 
-| Hand-off rule | Answered without a human | Error rate on those | ₹ per query |
-|---|---|---|---|
-| Guessed threshold (similarity ≥ 0.5) | 41% | **23%** | 14.99 |
-| Calibrated, threshold at the measured 10% | 65% | 11% | 8.76 |
-| Calibrated, **budget-safe** (deployed) | 28% | **8%** | 18.17 |
-| Everything to a human | 0% | — | 25.00 |
+| Question | What should happen |
+|---|---|
+| mera order #4821 kahan hai? | answer: look the order up, say it's shipped and due in 2 days |
+| Can I use QuickKart Cash and a coupon together? | hand to a human: no help page says |
 
-Calibration error (ECE) drops from **0.134 to 0.017**: the bot's stated confidence now matches how often it is
-right, most closely at the confident end where the hand-off decision is made.
+**Live demo: [deferral-curve.onrender.com](https://deferral-curve.onrender.com)** (try orders 4821, 5530, 6102).
 
-**Live demo: [deferral-curve.onrender.com](https://deferral-curve.onrender.com)** (a fictional store, QuickKart;
-try orders 4821, 5530, 6102). The free host may take up to a minute to wake up.
+## Result
 
-All numbers come from 5-fold cross-fitting with 3 seeds: every question is scored by a model and threshold fitted
-on the *other* folds. Per-seed 95% bootstrap intervals are in [`artifacts/curve.json`](artifacts/curve.json).
-For example, the budget-safe rule's error is 8% [0%, 19%], 7% [2%, 13%] and 9% [2%, 18%] across the 3 seeds.
+*(filled in from the notebook's results after the first full run)*
 
----
+## What was measured
 
-## The curve
-
-This is a **risk–coverage curve**, the standard way to evaluate *selective prediction*, where a model may decline
-to answer ([Geifman & El-Yaniv, 2017](https://arxiv.org/abs/1705.08500)). Here it's applied to support deflection,
-with a cost axis, and measured on a deployed system.
-
-![Risk-coverage curve](artifacts/risk_coverage.png)
-
-Moving right means the bot answers more questions on its own; moving up means more of those answers are wrong.
-The guessed threshold sits far above the budget line. The calibrated curve stays lower at the same coverage.
-The black markers are each rule's actual held-out result. Their thresholds were chosen separately inside each fold,
-so they don't sit exactly on the pooled curve.
-
-![Reliability diagram](artifacts/reliability.png)
-
-Raw similarity does rise with accuracy, but on the wrong scale: answers with a similarity near 0.5 were right about
-68% of the time. Calibrated probabilities sit near the diagonal where most answers fall (≈ 0.75 → 73% right,
-≈ 0.9 → 90% right). The middle bins hold only a few questions each, so their dots jump around. The numbers next to
-each dot are question counts.
-
-### Two ways to "hold" a 10% budget
-
-- **Measured-error threshold:** the lowest threshold whose error on the calibration data is ≤ 10%. On new
-  questions its error drifts to about 11–12%, because the threshold is tuned to the noise in that sample.
-- **Budget-safe threshold (deployed):** the lowest threshold whose *95% upper bound* on the error (Wilson score) is
-  ≤ 10%, in the spirit of Geifman & El-Yaniv's selective guaranteed risk. It held the budget on held-out questions
-  in every seed, and it answers fewer questions in return. Holding a promise costs coverage, and this shows how much.
-
-## Three outcomes, not two
-
-Each answer gets a calibrated probability of being correct, and then one of:
-
-- **Answered** — probability ≥ threshold
-- **Answered, with a visible "talk to a human" option** — within 0.15 below the threshold
-- **Handed to a human** — anything lower, or whenever the model is unavailable
-
----
+- **600 test questions** over **60 help pages**, including 53 order questions and 192 that a human must handle
+- **2 models:** Groq's `gpt-oss-120b` and the smaller `gpt-oss-20b`, each with its own calibrated rule
+- **5 random splits** of 5-fold cross-validation, so every number comes with a ± range
+- **4 error budgets** (5%, 10%, 15%, 20%): how much more the bot can answer if more mistakes are allowed
+- **An ablation:** each of the 5 signals left out in turn, to see which ones carry the decision
 
 ## How it works
 
-```
-question ──► hybrid retrieval (BM25 + model2vec) ──┐
-         └─► order tool, if an order number + intent ─┤
-                                                      ▼
-                     draft an answer from the context only (Groq, gpt-oss-120b)
-                                                      ▼
-                     verify: is every claim stated in the context?
-                           └─ no → retry once with more context (max 4 model calls)
-                                                      ▼
-            6 signals ─► calibrator (logistic regression) ─► P(correct) ─► threshold ─► outcome
-```
-
-- **Retrieval:** BM25 ([bm25s](https://github.com/xhluca/bm25s)) for exact words, plus
-  [model2vec](https://github.com/MinishLab/model2vec) static embeddings for meaning. Both are scaled and averaged.
-  The embeddings are ~30 MB with no PyTorch, which is how everything fits in 512 MB.
-- **Agent:** gather → act → verify → retry once, with a hard cap of 4 model calls per question enforced in code
-  *before* each call. If the model fails or times out, it falls back to retrieval only and hands off.
-- **Tools:** order status, refund status and cancel, on a simulated order database. Each question works on its
-  own copy, so one visitor's cancel can't change another's answer.
-- **Calibrator signals:** whether the verifier passed, whether the answer was "I don't know", whether a tool
-  ran, the best meaning-match score, the gap to the second-best page, and the best word-match score.
-- **Grading:** deterministic. Each question lists the facts a right answer must contain, in accepted English and
-  Hinglish phrasings. A question that should go to a human is *never* counted as correctly auto-answered. There's
-  no LLM judge.
-
-### The test set
-
-170 questions over a 31-page help centre, written for this project:
-- **easy:** answerable from one page
-- **near-miss:** tricky ones. 38 look answerable but need a human, e.g. *"Can I use QuickKart Cash and a coupon
-  together?"*, which no page states. 19 are answerable but should come with a "talk to a human" option.
-- **unanswerable:** topics the help centre deliberately leaves out, like gift cards and warranty
-
-### Serving
-
-FastAPI in one Docker image on Render's free plan (512 MB RAM, 0.1 CPU), set up from
-[`render.yaml`](render.yaml), which deploys only after GitHub CI passes:
-
-- `/health` — liveness
-- `/stats` — p50/p95 response time and peak memory
-- `/metrics` — Prometheus
-
-Each visitor gets 30 questions per day and the whole site 400, checked before any model call. Questions are not
-stored.
-
-### Resource budget: 512 MB, 0.1 CPU
-
-Measured on the live site (Render free plan, 10 live questions, 2026-11-11):
-
-| | Measured | Budget |
+| Step | What | Tool |
 |---|---|---|
-| Peak memory | **148 MB** | 512 MB |
-| Response time p50 / p95 | **862 ms / 1,521 ms** | — |
+| 1 | Find the 3 best help pages for the question | TF-IDF (scikit-learn) |
+| 2 | If it names an order, look the order up | a small rule-based order tool |
+| 3 | Write an answer from those pages only | Groq, `gpt-oss-120b` |
+| 4 | Check the answer: is every claim in the pages? | a second Groq call |
+| 5 | Turn 5 signals into the chance the answer is right | logistic regression (scikit-learn) |
+| 6 | Answer if the chance clears the threshold, else hand off | the threshold fitted for a 10% budget |
 
-10 questions is a small sample, so treat the p95 as indicative. Most of the time goes to the two model calls
-(draft and verify), which run on Groq, not on the 0.1 CPU.
+The threshold is the lowest one where we are 95% sure the error is at most 10% (Wilson upper bound). Every
+number is measured with cross-validation: each question is scored by a model and threshold fitted on other
+questions.
 
-What made it fit, and what was left out:
+The live site uses the same code. If the main model is busy or out of its daily quota, it switches to the smaller
+model and that model's own rule. If both are unavailable, it hands the customer to a human instead of guessing.
 
-- **Static embeddings instead of a transformer encoder.** model2vec (~30 MB, numpy only) replaces a
-  sentence-transformers model, which would pull in PyTorch and use most of the 512 MB on its own.
-- **No model on the box.** The LLM is an API call, so the server only does retrieval, the calibrator (6 weights)
-  and the hand-off rule.
-- **In-memory index.** 31 pages fit in a numpy array and a BM25 index, so there's no vector database.
-- **One worker, a disk cache instead of Redis.** Repeated questions are answered from the cache without a model call.
+## Files
 
-### Incidents
+| File | What |
+|---|---|
+| [`deferral.ipynb`](deferral.ipynb) | the whole experiment, step by step, with its outputs |
+| [`bot.py`](bot.py) | the bot: pages, order tool, Groq calls, signals, grading |
+| [`server.py`](server.py) | the live site (FastAPI), using the same `bot.py` |
+| [`pages/`](pages), [`questions.jsonl`](questions.jsonl) | 60 help pages and 600 test questions |
+| [`llm_cache.json`](llm_cache.json) | every Groq reply, so the notebook reruns without an API key |
+| [`policy.json`](policy.json) | the fitted weights and thresholds the live site uses |
 
-- **[POSTMORTEM-01](POSTMORTEM-01.md) (2026-11-20):** a second model this server hosted for a while (`/codemix`,
-  an int8 Hinglish model) answered "calendar_query" to everything for about 10 hours, while every CI check passed.
-  The cause was the server's CPU, which has no VNNI instructions. The fix was unsigned 8-bit weights, plus a daily
-  check on the live site. The `/codemix` page was removed on 2026-12-02, so the support bot runs alone again.
+## Data
 
-## Reproduce
+The help pages and questions were written for this project with an AI assistant; no public Hinglish support
+dataset has help pages, answers and a reusable licence. Grading needs known right answers, so each answerable
+question lists the facts a right answer must contain, and a script checked that every one of those facts is
+really stated on the question's help page (or in the order tool's reply). The questions were not reviewed one by
+one by hand.
+- **easy** (341): answered by one page or the order lookup
+- **near_miss** (201): look answerable; 134 of them need a human, and 67 can be answered with a human option
+- **unanswerable** (58): off-topic questions, like product recommendations or the weather
 
-Nothing needs a GPU or a local setup. GitHub Actions does everything:
+Grading is a plain text check (are the key facts in the answer?), with no AI judge.
 
-- **CI** (every push): lint, tests, retrieval recall@k, then re-scores the policy from the saved answers in
-  [`evals/results.jsonl`](evals/results.jsonl)
-- **Run agent on golden set** (manual): asks the model, caches every reply in
-  [`evals/llm_cache.json`](evals/llm_cache.json), regrades and commits the results
+## Run it
 
-Locally, `pip install -e ".[dev]"` and `python -m dc calibrate` reproduce every number above from the cache,
-without an API key.
+- **Notebook:** GitHub Actions, *Run the notebook*. It uses the `GROQ_API_KEY` repository secret and commits the
+  notebook with its outputs. Groq's free plan can't answer everything in one day, so the first run continues by
+  itself once a day until it's finished.
+- **Tests:** on every push (GitHub Actions: ruff, pytest). They never call Groq.
+- **Live site:** Render builds the Dockerfile after CI passes.
 
-## Prior art
+## Tools
 
-- [`huabeitech/agent-desk`](https://github.com/huabeitech/agent-desk), an open-source AI helpdesk with an
-  answerability gate. It's the closest product; as of September 2026 it had no calibration and published no measured
-  error or cost.
-- [`facebookresearch/AbstentionBench`](https://github.com/facebookresearch/AbstentionBench) measures when LLMs
-  should abstain across many datasets. This project applies the same question to one deployed support system,
-  with a cost axis.
+Python · pandas · scikit-learn · matplotlib · Groq · FastAPI · Docker · Render · GitHub Actions
 
-## Limitations
+## Limits
 
-- **Test set, not traffic.** 170 self-written questions over a fictional store, not real customer tickets. The
-  numbers show the method; they are not a claim about any production deployment, and they're not compared with
-  industry deflection rates.
-- **Near-miss questions are the weak spot.** 38 questions look answerable but should go to a human. The agent
-  drafts an answer for them anyway, and the verifier often passes it, so the calibrator has little to go on. Most
-  of the errors left above the threshold are these.
-- **Grading was adjusted after reading answers.** Accepted phrasings were widened for 6 questions, and the 13
-  order questions were made stricter (right tool *and* right facts). No question's expected outcome was changed.
-  The evaluation also moved from split-half to 5-fold cross-fitting after split-half proved too small for the
-  budget-safe bound. Both changes are in the git history.
-- **Costs are assumptions:** ₹0.05 per model call and ₹25 per human ticket. Change them in
-  [`dc/curve.py`](dc/curve.py) and the cost column moves.
-- **The confidence intervals hold each seed's thresholds fixed,** so they don't include the uncertainty of
-  choosing the threshold.
-- **Free tiers throughout:** one model on Groq's free tier, a single region, a host that sleeps when idle.
-  Retrieval uses an in-memory store instead of pgvector, and there is no Redis or Grafana dashboard; at this scale
-  a disk cache and the `/metrics` endpoint do the job. Tools are rule-based and simulated, and the call budget is a
-  small built-in counter rather than an external budget library.
+- 600 self-written questions about a fictional store, not real customer tickets. The numbers show the method,
+  not how a real store would do.
+- The order tool is rule-based: a question without a word like "where", "status", "refund" or "cancel" gets no
+  order lookup. 5 test questions check this on purpose.
+- Costs are assumptions: ₹0.05 per Groq call, ₹25 per question a human answers.
+- At this size there is no need for a vector database or a cache server: 60 pages fit in memory.
 
-## License
+## Next steps
+
+Planned, not done yet:
+- **More models:** add Meta's `llama-3.3-70b` and `llama-3.1-8b` (each has its own free Groq quota) to test
+  whether calibration works across model sizes and makers, and whether a small model with a good hand-off rule
+  can beat a big one without it.
+- **Reproducibility check:** rerun the notebook from the saved replies on every push and fail CI if the fitted
+  rule changes, so every published number is re-derived automatically.
+- **Load test:** measure how many questions per second the live site serves on Render's free plan (0.1 CPU,
+  512 MB), using saved answers so it costs no model quota, and report response times and peak memory.
+- **Real tickets:** test the method on real support questions, such as the 200 expert-answered tickets in
+  [WixQA](https://huggingface.co/datasets/Wix/WixQA) (English only).
+
+## Licence
 
 Apache 2.0

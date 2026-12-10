@@ -1,4 +1,5 @@
 name: CI
+# Every push: check the code style, then run the tests (no Groq calls).
 on: [push, pull_request]
 permissions:
   contents: read
@@ -10,10 +11,6 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
-          cache: pip
-          cache-dependency-path: pyproject.toml
-      - run: pip install -e ".[dev]"
+      - run: pip install -r requirements.txt pytest httpx ruff
       - run: ruff check --output-format=github .
       - run: pytest
-      - run: python -m dc eval
-      - run: python -m dc calibrate
