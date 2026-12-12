@@ -70,21 +70,15 @@ def health():
 def ask(question: Question, request: Request):
     check_limits(visitor_of(request))
 
-    result = None
-    used_model = None
-    for model in bot.MODELS:  # the main model first; the backup only if the main one is busy or out of quota
-        try:
-            result = bot.answer(question.query, retriever, model, live=True)
-            used_model = model
-            break
-        except (RuntimeError, requests.RequestException):
-            continue
-    if result is None:
-        # Groq is down or out of quota for both models. Never guess: hand the customer to a human.
+    model = bot.MAIN_MODEL
+    try:
+        result = bot.answer(question.query, retriever, model, live=True)
+    except (RuntimeError, requests.RequestException):
+        # Groq is down, busy or out of quota. Never guess: hand the customer to a human.
         return {"outcome": "handed_off", "answer": HANDOFF, "bot_draft": "", "confidence": None,
                 "pages": [], "tool": None, "model": None}
 
-    chance, outcome = decide(result, used_model)
+    chance, outcome = decide(result, model)
     return {
         "outcome": outcome,
         "answer": result["answer"] if outcome == "answered" else HANDOFF,
@@ -92,5 +86,5 @@ def ask(question: Question, request: Request):
         "confidence": chance,
         "pages": result["pages"],
         "tool": result["tool"],
-        "model": used_model,
+        "model": model,
     }

@@ -1,16 +1,19 @@
 name: Run the notebook
 
 # Runs every cell of deferral.ipynb with the GROQ_API_KEY repository secret, then saves the notebook (with its
-# outputs), Groq's replies and the plot. Groq's free daily quota can't answer all 600 questions with both models
-# in one day, so it runs by itself once a day, each run continuing from the saved replies. The last cell writes
-# policy.json; once that exists, the daily run does nothing. "Run workflow" in the Actions tab always runs it.
+# outputs), Groq's replies and the plot. Groq's free daily quota can't answer all 400 questions in one go, so it
+# runs by itself every 3 hours, each run continuing from the saved replies (a run with no quota left stops after
+# a few minutes). The last cell writes policy.json; once that exists, the scheduled run does nothing.
+# "Run workflow" in the Actions tab always runs it.
 on:
   schedule:
-    - cron: "30 1 * * *"  # every day at 01:30 UTC (7 am in India)
+    - cron: "30 */3 * * *"  # every 3 hours
   workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency: notebook  # never two runs at once, so their saves can't clash
 
 jobs:
   run:

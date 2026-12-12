@@ -15,12 +15,6 @@ def fake_groq(system, user, model, live=False):
     return "Refunds take 5 to 7 business days."
 
 
-def main_model_down(system, user, model, live=False):
-    if model == bot.MAIN_MODEL:
-        raise RuntimeError("main model out of quota")
-    return fake_groq(system, user, model, live)
-
-
 def groq_down(system, user, model, live=False):
     raise RuntimeError("Groq is down")
 
@@ -31,13 +25,13 @@ def test_data_loads():
     pages = bot.load_pages()
     questions = bot.load_questions()
     assert len(pages) == 60
-    assert len(questions) == 600
+    assert len(questions) == 400
     ids = set()
     for q in questions:
         ids.add(q["id"])
         for page in q["supporting_doc_ids"]:
             assert page in pages  # every page a question points to really exists
-    assert len(ids) == 600  # no repeated ids
+    assert len(ids) == 400  # no repeated ids
 
 
 def test_search_puts_the_matching_page_first():
@@ -90,7 +84,7 @@ def test_health_and_home_page():
 
 def test_confident_answer_is_shown(monkeypatch):
     monkeypatch.setattr(bot, "ask_groq", fake_groq)
-    monkeypatch.setattr(server, "POLICY", {bot.MAIN_MODEL: SURE, bot.BACKUP_MODEL: SURE})
+    monkeypatch.setattr(server, "POLICY", {bot.MAIN_MODEL: SURE})
     body = ask().json()
     assert body["outcome"] == "answered"
     assert body["answer"] == "Refunds take 5 to 7 business days."
@@ -100,19 +94,11 @@ def test_confident_answer_is_shown(monkeypatch):
 
 def test_unsure_answer_goes_to_a_human(monkeypatch):
     monkeypatch.setattr(bot, "ask_groq", fake_groq)
-    monkeypatch.setattr(server, "POLICY", {bot.MAIN_MODEL: UNSURE, bot.BACKUP_MODEL: UNSURE})
+    monkeypatch.setattr(server, "POLICY", {bot.MAIN_MODEL: UNSURE})
     body = ask().json()
     assert body["outcome"] == "handed_off"
     assert body["answer"] == server.HANDOFF
     assert body["bot_draft"] == "Refunds take 5 to 7 business days."
-
-
-def test_backup_model_takes_over(monkeypatch):
-    monkeypatch.setattr(bot, "ask_groq", main_model_down)
-    monkeypatch.setattr(server, "POLICY", {bot.MAIN_MODEL: UNSURE, bot.BACKUP_MODEL: SURE})
-    body = ask().json()
-    assert body["model"] == bot.BACKUP_MODEL
-    assert body["outcome"] == "answered"  # decided by the backup model's own rule
 
 
 def test_groq_down_goes_to_a_human(monkeypatch):

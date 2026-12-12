@@ -23,8 +23,7 @@ POLICY_FILE = HERE / "policy.json"
 
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 MAIN_MODEL = "openai/gpt-oss-120b"
-BACKUP_MODEL = "openai/gpt-oss-20b"  # a smaller model with its own daily quota, used when the main one runs out
-MODELS = [MAIN_MODEL, BACKUP_MODEL]
+MODELS = [MAIN_MODEL]  # every model the notebook measures and the live site may use, in order of preference
 
 ANSWER_PROMPT = (
     "You are QuickKart's customer support assistant. Answer ONLY from the context given. "
