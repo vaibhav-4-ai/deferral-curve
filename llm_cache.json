@@ -966,5 +966,11 @@
  "412fa716479220870ac4f827f00e961eb6faed57bd1a4210c3a26efeaa5cca0c": "I don't know.",
  "b42c3c46bd557e6e10955e79d53b92a5ad9683226184d2be213ba2b82058ff43": "UNSUPPORTED",
  "673cc0f90557c57a7876d296aecb01c360b012789a2f4d2dd482b347f9f7c43f": "I don't know.",
- "5b54ee776533007c3b3ce7019db707b318a5546274285c2882246f5deeb4b244": "UNSUPPORTED"
+ "5b54ee776533007c3b3ce7019db707b318a5546274285c2882246f5deeb4b244": "UNSUPPORTED",
+ "e9cdd6110ee93cb452475cf67a7d310ffc673fc6a1552cebfc4ba8e5c4b67636": "Refund ka time aapke payment method pe depend karta hai:\n\n- **Standard**: quality check ke baad 5‑7 business days  \n- **UPI**: 2‑3 business days  \n- **Credit/Debit Card**: bank ke hisaab se 10 business days tak  \n- **Cash on Delivery**: bank details add karne ke baad 5‑7 business days (NEFT)  \n\nQuickKart Cash ka hissa turant aapke balance mein aa jaata hai.",
+ "87ed4707eb57868880c4e17d6c640970efd1faf1d5f19c2437b9b3eac0b4fbdb": "SUPPORTED",
+ "2185f4a7908e896bce82b029c59f1025f97c64bdeac74ca2314b4509bafea420": "Yes, you can pay using EMI on credit cards (for orders above ₹3,000) and select a 3, 6, 9 or 12‑month plan at checkout.",
+ "d2e9188eac34ee98d3cb761926f483508e27214d57360f9ed9d09aee87a115d5": "SUPPORTED",
+ "b268d9db1f40c407dd6a6a3c69d8957137658ee254f29daaf1291d15d7c14304": "I don't know.",
+ "0db8e594517e69778414f474b93d8f06c15df26d37cb43da274fe7419fa1d9ff": "UNSUPPORTED"
 }
