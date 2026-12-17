@@ -151,7 +151,7 @@ def ask_groq(system, user, model, live=False):
     """Sends one prompt to one Groq model and returns the reply. A prompt asked before is answered from the cache.
 
     live=True (the website): one try with a short wait, so a visitor is never kept waiting long.
-    live=False (the notebook): up to 5 tries, waiting whenever Groq says "too many requests".
+    live=False (the notebook): up to 10 tries, waiting whenever Groq says "too many requests".
     """
     key = hashlib.sha256((model + system + user).encode("utf-8")).hexdigest()
     if key in CACHE:
@@ -166,15 +166,19 @@ def ask_groq(system, user, model, live=False):
         "reasoning_effort": "low",  # fewer hidden thinking tokens, so the free daily quota lasts
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
     }
-    tries = 1 if live else 5
+    tries = 1 if live else 10
     timeout = 20 if live else 60
     for _ in range(tries):
         response = requests.post(
             GROQ_URL, json=payload, headers={"Authorization": "Bearer " + api_key}, timeout=timeout
         )
-        if response.status_code == 429:  # "too many requests": wait as long as Groq asks (at most a minute)
+        if response.status_code == 429:  # "too many requests"
             if not live:
-                time.sleep(min(float(response.headers.get("retry-after", 10)), 60))
+                # Wait as long as Groq asks, but at least 20 seconds (the per-minute token limit needs time to
+                # refill) and at most a minute. Hitting the per-minute limit then never ends a run; hitting the
+                # daily limit still ends it after about 10 minutes.
+                wait = float(response.headers.get("retry-after", 20))
+                time.sleep(min(max(wait, 20), 60))
             continue
         response.raise_for_status()  # any other error (wrong key, model gone) stops here, loudly
         reply = response.json()["choices"][0]["message"]["content"] or ""
