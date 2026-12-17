@@ -4,14 +4,16 @@ from fastapi.testclient import TestClient
 import bot
 import server
 
-SURE = {"weights": [4, 0, 0, 0, 0], "intercept": 0.0, "threshold": 0.9}  # trusts the checker's "yes"
-UNSURE = {"weights": [0, 0, 0, 0, 0], "intercept": 0.0, "threshold": 0.9}  # always 50%: below the threshold
+SURE = {"weights": [4, 0, 0, 0, 0, 0], "intercept": 0.0, "threshold": 0.9}  # trusts the checker's "yes"
+UNSURE = {"weights": [0, 0, 0, 0, 0, 0], "intercept": 0.0, "threshold": 0.9}  # always 50%: below the threshold
 
 
 def fake_groq(system, user, model, live=False):
-    # Stands in for Groq: the checker always says yes, the answer is always the same.
+    # Stands in for Groq: the checker always says yes, the pages always answer it, the answer is always the same.
     if system == bot.CHECK_PROMPT:
         return "SUPPORTED"
+    if system == bot.ANSWERABLE_PROMPT:
+        return "YES"
     return "Refunds take 5 to 7 business days."
 
 
@@ -66,8 +68,15 @@ def test_grading():
 
 
 def test_confidence_is_logistic_regression():
-    assert bot.confidence([1, 0, 0, 0.5, 0.1], UNSURE) == 0.5
-    assert bot.confidence([1, 0, 0, 0.5, 0.1], SURE) > 0.98  # the checker saying yes raises the chance
+    assert bot.confidence([1, 0, 0, 0.5, 0.1, 1], UNSURE) == 0.5
+    assert bot.confidence([1, 0, 0, 0.5, 0.1, 1], SURE) > 0.98  # the checker saying yes raises the chance
+
+
+def test_signals_include_the_answerable_check():
+    result = {"answer": "Refunds take 5 to 7 business days.", "tool": None, "top_score": 0.4, "gap": 0.1,
+              "checked": True, "answerable": False}
+    assert bot.signals(result) == [1.0, 0.0, 0.0, 0.4, 0.1, 0.0]
+    assert len(bot.signals(result)) == len(bot.SIGNAL_NAMES)
 
 
 # ---------- server.py ----------

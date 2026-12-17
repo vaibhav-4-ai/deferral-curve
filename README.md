@@ -23,7 +23,7 @@ wrong answers under **10%**.
 - **400 test questions** over **60 help pages**, including 35 order questions and 128 that a human must handle
 - **5 random splits** of 5-fold cross-validation, so every number comes with a ± range
 - **4 error budgets** (5%, 10%, 15%, 20%): how much more the bot can answer if more mistakes are allowed
-- **An ablation:** each of the 5 signals left out in turn, to see which ones carry the decision
+- **An ablation:** each of the 6 signals left out in turn, to see which ones carry the decision
 
 ## How it works
 
@@ -33,8 +33,9 @@ wrong answers under **10%**.
 | 2 | If it names an order, look the order up | a small rule-based order tool |
 | 3 | Write an answer from those pages only | Groq, `gpt-oss-120b` |
 | 4 | Check the answer: is every claim in the pages? | a second Groq call |
-| 5 | Turn 5 signals into the chance the answer is right | logistic regression (scikit-learn) |
-| 6 | Answer if the chance clears the threshold, else hand off | the threshold fitted for a 10% budget |
+| 5 | Check the question: do the pages fully answer it, with no person needed? | a third Groq call |
+| 6 | Turn 6 signals into the chance the answer is right | logistic regression (scikit-learn) |
+| 7 | Answer if the chance clears the threshold, else hand off | the threshold fitted for a 10% budget |
 
 The threshold is the lowest one where we are 95% sure the error is at most 10% (Wilson upper bound). Every
 number is measured with cross-validation: each question is scored by a model and threshold fitted on other

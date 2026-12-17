@@ -1,7 +1,8 @@
 """The QuickKart support bot. The notebook and the live site both use this file, so they behave the same.
 
-One question goes through four steps:
-find the 3 best help pages -> look up the order (if any) -> Groq writes an answer -> Groq checks it.
+One question goes through five steps:
+find the 3 best help pages -> look up the order (if any) -> Groq writes an answer -> Groq checks it
+-> Groq says whether the pages really answer the question.
 """
 import hashlib
 import json
@@ -33,6 +34,13 @@ ANSWER_PROMPT = (
 CHECK_PROMPT = (
     "You check support answers. Given a context, a question and an answer, reply with exactly one word: "
     "SUPPORTED if every claim in the answer is stated in the context, otherwise UNSUPPORTED."
+)
+# The checker above only asks "is every claim true?". A true answer can still miss the point, e.g. a customer
+# whose courier is asking for cash needs a person, not the payment policy. This asks the missing question.
+ANSWERABLE_PROMPT = (
+    "You decide whether a customer support question can be fully answered from the context alone. "
+    "Reply with exactly one word: YES if the context fully answers the question and no person needs to look "
+    "into this customer's specific case, otherwise NO."
 )
 
 
@@ -178,7 +186,7 @@ def ask_groq(system, user, model, live=False):
 # ---------- Step 4: answer one question ----------
 
 def answer(question, retriever, model=MAIN_MODEL, live=False):
-    """Runs all four steps for one question with one model, and returns what happened."""
+    """Runs all five steps for one question with one model, and returns what happened."""
     hits = retriever.search(question, k=3)
     parts = []
     for name, _score in hits:
@@ -191,6 +199,7 @@ def answer(question, retriever, model=MAIN_MODEL, live=False):
     draft = ask_groq(ANSWER_PROMPT, f"Context:\n{context}\n\nQuestion: {question}", model, live)
     verdict = ask_groq(CHECK_PROMPT, f"Context:\n{context}\n\nQuestion: {question}\n\nAnswer: {draft}", model,
                        live)
+    answerable = ask_groq(ANSWERABLE_PROMPT, f"Context:\n{context}\n\nQuestion: {question}", model, live)
 
     page_names = []
     for name, _score in hits:
@@ -202,6 +211,7 @@ def answer(question, retriever, model=MAIN_MODEL, live=False):
         "gap": hits[0][1] - hits[1][1],  # how far ahead the best page is of the second
         "tool": tool[0] if tool else None,
         "checked": verdict.strip().upper().startswith("SUPPORTED"),
+        "answerable": answerable.strip().upper().startswith("YES"),
     }
 
 
@@ -234,17 +244,18 @@ def is_correct(question, result):
 
 
 SIGNAL_NAMES = ["checker said yes", "said I don't know", "used the order tool", "best page score",
-                "lead over 2nd page"]
+                "lead over 2nd page", "pages answer it"]
 
 
 def signals(result):
-    """The 5 numbers the calibrator looks at, in the order of SIGNAL_NAMES."""
+    """The 6 numbers the calibrator looks at, in the order of SIGNAL_NAMES."""
     return [
         1.0 if result["checked"] else 0.0,
         1.0 if "i don't know" in normalize(result["answer"]) else 0.0,
         1.0 if result["tool"] else 0.0,
         result["top_score"],
         result["gap"],
+        1.0 if result["answerable"] else 0.0,
     ]
 
 
