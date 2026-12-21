@@ -1,0 +1,22 @@
+{
+ "openai/gpt-oss-120b": {
+  "signals": [
+   "checker said yes",
+   "said I don't know",
+   "used the order tool",
+   "best page score",
+   "lead over 2nd page",
+   "pages answer it"
+  ],
+  "weights": [
+   1.339249,
+   -2.150246,
+   0.753383,
+   0.922603,
+   1.204143,
+   2.337538
+  ],
+  "intercept": -2.53486,
+  "threshold": 0.8288814651198491
+ }
+}
